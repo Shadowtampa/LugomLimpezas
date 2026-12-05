@@ -2,7 +2,7 @@
 
 Produto em [project.md](project.md), vocabulário em [CONTEXT.md](CONTEXT.md), uso local e servidor no [README.md](README.md).
 
-- Repositório: `Shadowtampa/LugomLimpezas`. Quadro: GitHub Project "Lugom Limpezas" (`scripts/kanban-mover.sh` tem o número).
+- Repositório: `Shadowtampa/LugomLimpezas`. Quadro: GitHub Project #7 "Projeto Lugom Limpezas".
 - `alpha` é a base de todo PR e o que roda no homelab, em `http://limpezas.lugom` (só resolve dentro do tailnet). `main` está parada, reservada para uma produção futura.
 - Publicar é só pelo workflow **Deploy alpha**, disparado pelo merge em `alpha`. Não publique por SSH manual.
 

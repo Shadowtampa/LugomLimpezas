@@ -6,7 +6,7 @@
 # Precisa de GH_TOKEN (ou gh logado) com o escopo "project".
 set -euo pipefail
 OWNER="${PROJECT_OWNER:-Shadowtampa}"
-PROJECT="${PROJECT_NUMBER:-__PROJECT_NUMBER__}"
+PROJECT="${PROJECT_NUMBER:-7}"
 REPO="${REPO:-Shadowtampa/LugomLimpezas}"
 dry=0
 if [ "${1:-}" = --dry-run ]; then dry=1; shift; fi
