@@ -1,0 +1,41 @@
+name: CI do PR
+on:
+  pull_request:
+    branches: [alpha]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  verificar:
+    name: Typecheck, testes e build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: version.json no build
+        run: jq -e '.version and .commit' client/dist/version.json
+      - name: Shellcheck
+        run: shellcheck scripts/*.sh deploy/*.sh
+      - name: Versão nova e CHANGELOG
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          new=$(jq -r '.version // "0.0.0"' package.json)
+          old=$(git show "origin/$BASE:package.json" | jq -r '.version // "0.0.0"')
+          [ "$new" != "$old" ] && [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -1)" = "$new" ] \
+            || { echo "::error::A versão do PR ($new) precisa ser maior que a de $BASE ($old): npm version <v> --no-git-tag-version."; exit 1; }
+          grep -q "^## $new " CHANGELOG.md \
+            || { echo "::error::O CHANGELOG.md não tem a seção '## $new — AAAA-MM-DD'."; exit 1; }
+          echo "Versão $old → $new."
