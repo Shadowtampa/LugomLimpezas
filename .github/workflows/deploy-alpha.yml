@@ -1,5 +1,5 @@
-# Publica no homelab cada push em alpha: entra no tailnet, roda deploy/deploy.sh por SSH
-# (a chave do CI só executa esse comando no servidor) e confere que o site serve este commit.
+# Publica no homelab (hl) cada push em alpha: o runner self-hosted instalado lá roda
+# deploy/deploy.sh no clone e confere que o site serve este commit. Ver AGENTS.md.
 name: Deploy alpha
 on:
   push:
@@ -13,34 +13,16 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publicar:
-    name: Publicar e conferir versão no ar
-    runs-on: ubuntu-latest
+    name: Publicar no hl e conferir versão no ar
+    # Só push em alpha usa o runner do hl: nenhum workflow de pull_request roda nele.
+    runs-on: [self-hosted, homelab]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
-      - name: Entrar no tailnet
-        uses: tailscale/github-action@v4
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: tag:ci
       - name: Publicar
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-        run: |
-          for v in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
-            [ -n "${!v}" ] || { echo "::error::Falta o secret $v."; exit 1; }
-          done
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" >~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" >~/.ssh/known_hosts
-          # O comando forçado no authorized_keys do servidor roda o deploy.sh; o que vai aqui é ignorado.
-          ssh -i ~/.ssh/deploy -o BatchMode=yes -o IdentitiesOnly=yes "$DEPLOY_USER@$DEPLOY_HOST" deploy
+        run: cd "$HOME/dev/homelab/lugom/limpezas" && deploy/deploy.sh
       - name: Conferir
         env:
           ALPHA_URL: ${{ vars.ALPHA_URL }}

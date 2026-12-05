@@ -9,7 +9,7 @@ Produto em [project.md](project.md), vocabulário em [CONTEXT.md](CONTEXT.md), u
 ## Pedidos ao dono
 
 - Tudo que o dono precisa fazer leva emojis decorativos (ex.: 🙋‍♂️✨).
-- São dele, nunca do agente: criar tokens, cadastrar secrets, configurar hospedagem, Tailscale e Zenvia, ligar automações do Project e comandos com `sudo`.
+- São dele, nunca do agente: criar tokens, cadastrar secrets, configurar hospedagem e Zenvia, ligar automações do Project e comandos com `sudo`.
 - Secret: peça um por vez no chat e entregue o comando pronto para o terminal dele, que manda o valor direto ao destino (`gh secret set NOME --repo Shadowtampa/LugomLimpezas` pede o valor sem eco). Nunca peça o valor no chat nem grave em arquivo, commit, issue ou log. Confira com `gh secret list`.
 
 ## 1. Épicos e títulos das issues
@@ -133,9 +133,10 @@ Versão: 0.x até o dono declarar o 1.0.0. Cada card sobe o número do meio; cor
 
 - `pr-ci.yml`: no PR contra `alpha`, roda typecheck, testes, build, `version.json`, shellcheck e versão nova + CHANGELOG. Não mescle com CI vermelho: a proteção de branch pode não ser imposta.
 - `kanban-fazendo.yml` e `kanban-pr-aberto.yml`: movem o card pelo nome da branch `issue-NN`.
-- `deploy-alpha.yml`: no push em `alpha`, entra no tailnet (Tailscale, `tag:ci`), roda `deploy/deploy.sh` no servidor por SSH (a chave do CI só executa esse comando), confere `/version.json` (versão e commit), move os cards para Homologação e avisa no WhatsApp (Zenvia).
+- `deploy-alpha.yml`: no push em `alpha`, o runner self-hosted do hl (labels `self-hosted, homelab`, instalado em `~/dev/homelab/lugom/limpezas-runner`) roda `deploy/deploy.sh` no clone `~/dev/homelab/lugom/limpezas` e confere `/version.json` (versão e commit). Depois, no runner do GitHub, move os cards para Homologação e avisa no WhatsApp (Zenvia).
+- O repositório é público: o runner do hl só pode aparecer em workflows de `push` em `alpha`, nunca em `pull_request`, e PR de fork exige aprovação do dono.
 - O aviso nunca derruba o pipeline. Teste sem enviar: `deploy/avisar-whatsapp.sh --dry-run "texto"`. Envio de teste só com autorização do dono.
 - Workflows valem a partir do arquivo presente na branch: branches antigas não ganham o comportamento novo.
 - O CI roda no PR; o push em `alpha` não testa. Evite commit direto em `alpha`.
 
-Secrets: `PROJECT_TOKEN`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`, `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `ZENVIA_API_TOKEN`, `ZENVIA_FROM`, `ZENVIA_TO`. Variável: `ALPHA_URL`.
+Secrets: `PROJECT_TOKEN`, `ZENVIA_API_TOKEN`, `ZENVIA_FROM`, `ZENVIA_TO`. Variável: `ALPHA_URL`.
