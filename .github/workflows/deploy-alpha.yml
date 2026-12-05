@@ -1,0 +1,98 @@
+# Publica no homelab (hl) cada push em alpha: o runner self-hosted instalado lá roda
+# deploy/deploy.sh no clone e confere que o site serve este commit. Ver AGENTS.md.
+name: Deploy alpha
+on:
+  push:
+    branches: [alpha]
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+concurrency:
+  group: deploy-alpha
+  cancel-in-progress: false
+jobs:
+  publicar:
+    name: Publicar no hl e conferir versão no ar
+    # Só push em alpha usa o runner do hl: nenhum workflow de pull_request roda nele.
+    runs-on: [self-hosted, homelab]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - name: Publicar
+        run: cd "$HOME/dev/homelab/lugom/limpezas" && deploy/deploy.sh
+      - name: Conferir
+        env:
+          ALPHA_URL: ${{ vars.ALPHA_URL }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          TRIES: "12"
+          WAIT: "5"
+        run: deploy/conferir-versao.sh "$ALPHA_URL" "$SHA"
+  kanban-homologacao:
+    name: Mover cards para Homologação
+    needs: publicar
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      issues: ${{ steps.mover.outputs.issues }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - name: Mover cards
+        id: mover
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          refs=$(gh api "repos/$REPO/commits/$SHA/pulls" \
+            --jq '.[] | select(.merged_at != null and .base.ref == "alpha") | .head.ref')
+          issues=$(sed -nE 's/^issue-([0-9]+)$/\1/p' <<<"$refs" | sort -un | tr '\n' ' ')
+          echo "issues=$issues" >>"$GITHUB_OUTPUT"
+          [ -n "$issues" ] || { echo "Nenhuma issue neste deploy."; exit 0; }
+          [ -n "$PROJECT_TOKEN" ] || { echo "::error::Falta o secret PROJECT_TOKEN."; exit 1; }
+          for n in $issues; do
+            GH_TOKEN="$PROJECT_TOKEN" scripts/kanban-mover.sh "$n" Homologação "Backlog|Pronto|Fazendo|PR ABERTO"
+          done
+  aviso-whatsapp:
+    name: Avisar no WhatsApp
+    if: always()
+    needs: [publicar, kanban-homologacao]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - name: Enviar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERIFY: ${{ needs.publicar.result }}
+          BOARD: ${{ needs.kanban-homologacao.result }}
+          ISSUES: ${{ needs.kanban-homologacao.outputs.issues }}
+          ALPHA_URL: ${{ vars.ALPHA_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ZENVIA_API_TOKEN: ${{ secrets.ZENVIA_API_TOKEN }}
+          ZENVIA_FROM: ${{ secrets.ZENVIA_FROM }}
+          ZENVIA_TO: ${{ secrets.ZENVIA_TO }}
+        run: |
+          version=$(jq -r .version package.json)
+          if [ "$VERIFY" = success ]; then
+            text=$(printf '✅ Lugom Limpezas %s no alpha\n%s' "$version" "$ALPHA_URL")
+            for n in $ISSUES; do
+              card=$(gh issue view "$n" --repo "$REPO" --json title,url -q '"\(.title)\n\(.url)"') || card=""
+              text=$(printf '%s\n\n#%s %s' "$text" "$n" "$card")
+            done
+            [ "$BOARD" = success ] || text=$(printf '%s\n\n⚠️ O quadro não foi atualizado:\n%s' "$text" "$RUN_URL")
+          else
+            text=$(printf '❌ Lugom Limpezas %s: deploy do alpha falhou\n%s' "$version" "$RUN_URL")
+          fi
+          deploy/avisar-whatsapp.sh "$text"

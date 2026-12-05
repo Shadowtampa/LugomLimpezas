@@ -1,0 +1,25 @@
+name: Kanban - mover para PR ABERTO
+on:
+  pull_request:
+    branches: [alpha]
+    types: [opened, reopened, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  pr-aberto:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Mover card
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::Falta o secret PROJECT_TOKEN."; exit 1; }
+          [[ "$BRANCH" =~ ^issue-([0-9]+)$ ]] || exit 0
+          # A automação nativa "Pull request linked to issue" pode movê-lo para Fazendo antes.
+          sleep 15
+          scripts/kanban-mover.sh "${BASH_REMATCH[1]}" "PR ABERTO" "Backlog|Pronto|Fazendo"
