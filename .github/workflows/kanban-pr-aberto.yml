@@ -26,6 +26,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
+          # PR que instala o adaptador: a base ainda não tem os scripts.
+          [ -f scripts/comboio.sh ] || { echo "::notice::alpha ainda sem o adaptador do Comboio: nada a mover."; exit 0; }
           card=$(source scripts/comboio.sh && card_da_branch "$BRANCH")
           [ -n "$card" ] || exit 0
           if [ "$(source scripts/comboio.sh && comboio_kanban)" = github-projects ]; then
