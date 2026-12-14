@@ -1,32 +1,34 @@
 name: Kanban - mover para Fazendo
 on:
   push:
-    branches: ["issue-*"]
-  # Simulação para testar o PROJECT_TOKEN: não move nada.
+    branches-ignore: [alpha, main]
+  # Simulação para testar o token do quadro: não move nada.
   workflow_dispatch:
     inputs:
-      issue:
-        description: Número da issue (simulação, não move o card)
+      card:
+        description: Card (NN no GitHub Projects, LIMP-NN no Plane). Simulação, não move.
         required: true
 permissions:
   contents: read
 jobs:
   fazendo:
-    runs-on: ubuntu-latest
+    # Plane só na rede de casa: KANBAN_RUNNER = ["self-hosted","homelab"]. Sem a variável, runner do GitHub.
+    runs-on: ${{ fromJSON(vars.KANBAN_RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - name: Mover card
         env:
           GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          PLANE_API_KEY: ${{ secrets.PLANE_API_KEY }}
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
-          TEST_ISSUE: ${{ inputs.issue }}
+          TEST_CARD: ${{ inputs.card }}
         run: |
-          [ -n "$GH_TOKEN" ] || { echo "::error::Falta o secret PROJECT_TOKEN."; exit 1; }
-          if [ -n "$TEST_ISSUE" ]; then
-            scripts/kanban-mover.sh --dry-run "$TEST_ISSUE" Fazendo
+          if [ -n "$TEST_CARD" ]; then
+            scripts/kanban-mover.sh --dry-run "$TEST_CARD" Fazendo
             exit 0
           fi
-          [[ "$BRANCH" =~ ^issue-([0-9]+)$ ]] || exit 0
-          scripts/kanban-mover.sh "${BASH_REMATCH[1]}" Fazendo "Backlog|Pronto"
+          card=$(source scripts/comboio.sh && card_da_branch "$BRANCH")
+          [ -n "$card" ] || exit 0
+          scripts/kanban-mover.sh "$card" Fazendo "Backlog|Pronto"

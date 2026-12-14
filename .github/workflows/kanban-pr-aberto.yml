@@ -7,19 +7,33 @@ permissions:
   contents: read
 jobs:
   pr-aberto:
-    if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    # PR de fork nunca chega ao runner self-hosted (e nem teria os secrets).
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ fromJSON(vars.KANBAN_RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
+      # Scripts vêm de alpha, nunca do PR: no runner self-hosted não roda código de PR.
       - uses: actions/checkout@v7
-      - name: Mover card
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+      - name: Mover card e ligar o PR
         env:
           GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          PLANE_API_KEY: ${{ secrets.PLANE_API_KEY }}
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.head_ref }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
-          [ -n "$GH_TOKEN" ] || { echo "::error::Falta o secret PROJECT_TOKEN."; exit 1; }
-          [[ "$BRANCH" =~ ^issue-([0-9]+)$ ]] || exit 0
-          # A automação nativa "Pull request linked to issue" pode movê-lo para Fazendo antes.
-          sleep 15
-          scripts/kanban-mover.sh "${BASH_REMATCH[1]}" "PR ABERTO" "Backlog|Pronto|Fazendo"
+          # PR que instala o adaptador: a base ainda não tem os scripts.
+          [ -f scripts/comboio.sh ] || { echo "::notice::alpha ainda sem o adaptador do Comboio: nada a mover."; exit 0; }
+          card=$(source scripts/comboio.sh && card_da_branch "$BRANCH")
+          [ -n "$card" ] || exit 0
+          if [ "$(source scripts/comboio.sh && comboio_kanban)" = github-projects ]; then
+            # A automação nativa "Pull request linked to issue" pode movê-lo para Fazendo antes.
+            sleep 15
+          fi
+          scripts/kanban-mover.sh "$card" "PR ABERTO" "Backlog|Pronto|Fazendo"
+          scripts/kanban-mover.sh --link "$card" "$PR_URL" "PR #$PR_NUMBER: $PR_TITLE"
+          scripts/kanban-mover.sh --comentar "$card" "PR #$PR_NUMBER aberto contra alpha: $PR_URL"
