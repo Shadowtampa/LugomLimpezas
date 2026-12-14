@@ -27,7 +27,7 @@ jobs:
       - name: version.json no build
         run: jq -e '.version and .commit' client/dist/version.json
       - name: Shellcheck
-        run: shellcheck scripts/*.sh deploy/*.sh
+        run: shellcheck -x scripts/*.sh scripts/kanban/*.sh deploy/*.sh
       - name: Versão nova e CHANGELOG
         env:
           BASE: ${{ github.event.pull_request.base.ref }}

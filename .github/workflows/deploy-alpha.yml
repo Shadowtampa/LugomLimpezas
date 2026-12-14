@@ -35,7 +35,7 @@ jobs:
   kanban-homologacao:
     name: Mover cards para Homologação
     needs: publicar
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.KANBAN_RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       issues: ${{ steps.mover.outputs.issues }}
@@ -48,23 +48,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          PLANE_API_KEY: ${{ secrets.PLANE_API_KEY }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
+          source scripts/comboio.sh
           refs=$(gh api "repos/$REPO/commits/$SHA/pulls" \
             --jq '.[] | select(.merged_at != null and .base.ref == "alpha") | .head.ref')
-          issues=$(sed -nE 's/^issue-([0-9]+)$/\1/p' <<<"$refs" | sort -un | tr '\n' ' ')
+          issues=$(for b in $refs; do card_da_branch "$b"; done | sort -u | tr '\n' ' ')
           echo "issues=$issues" >>"$GITHUB_OUTPUT"
-          [ -n "$issues" ] || { echo "Nenhuma issue neste deploy."; exit 0; }
-          [ -n "$PROJECT_TOKEN" ] || { echo "::error::Falta o secret PROJECT_TOKEN."; exit 1; }
+          [ -n "$issues" ] || { echo "Nenhum card neste deploy."; exit 0; }
+          version=$(jq -r .version package.json)
           for n in $issues; do
-            GH_TOKEN="$PROJECT_TOKEN" scripts/kanban-mover.sh "$n" Homologação "Backlog|Pronto|Fazendo|PR ABERTO"
+            GH_TOKEN="${PROJECT_TOKEN:-$GH_TOKEN}" scripts/kanban-mover.sh "$n" Homologação "Backlog|Pronto|Fazendo|PR ABERTO"
+            GH_TOKEN="${PROJECT_TOKEN:-$GH_TOKEN}" scripts/kanban-mover.sh --comentar "$n" "No ar em alpha: versão $version ($SHA)."
           done
   aviso-whatsapp:
     name: Avisar no WhatsApp
     if: always()
     needs: [publicar, kanban-homologacao]
-    runs-on: ubuntu-latest
+    # O título do card vem do Plane, que só o runner do homelab alcança.
+    runs-on: ${{ fromJSON(vars.KANBAN_RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 2
     continue-on-error: true
     steps:
@@ -74,6 +78,7 @@ jobs:
       - name: Enviar
         env:
           GH_TOKEN: ${{ github.token }}
+          PLANE_API_KEY: ${{ secrets.PLANE_API_KEY }}
           REPO: ${{ github.repository }}
           VERIFY: ${{ needs.publicar.result }}
           BOARD: ${{ needs.kanban-homologacao.result }}
@@ -88,8 +93,8 @@ jobs:
           if [ "$VERIFY" = success ]; then
             text=$(printf '✅ Lugom Limpezas %s no alpha\n%s' "$version" "$ALPHA_URL")
             for n in $ISSUES; do
-              card=$(gh issue view "$n" --repo "$REPO" --json title,url -q '"\(.title)\n\(.url)"') || card=""
-              text=$(printf '%s\n\n#%s %s' "$text" "$n" "$card")
+              card=$(scripts/kanban-mover.sh --titulo "$n") || card=""
+              text=$(printf '%s\n\n%s %s' "$text" "$n" "$card")
             done
             [ "$BOARD" = success ] || text=$(printf '%s\n\n⚠️ O quadro não foi atualizado:\n%s' "$text" "$RUN_URL")
           else

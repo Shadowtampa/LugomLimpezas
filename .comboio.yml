@@ -1,0 +1,12 @@
+# Configuração do Comboio neste repositório. Lida pelos scripts em scripts/ (formato plano: chave: valor).
+
+# Quadro: plane | github-projects   (zenvia, aha e outro ainda não têm adaptador)
+kanban: plane
+
+# Modo: laboratorio (só alpha) | cliente (alpha e produção)
+modo: laboratorio
+
+# A chave fica no secret PLANE_API_KEY, nunca aqui.
+plane_url: https://plane.lugom.dev
+plane_workspace: lugom
+plane_projeto: LIMP

@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
-# Cria a branch issue-NN ligada à issue (seção "Development") e faz checkout dela.
-# Uso: new-issue-branch.sh NN [base]     base: alpha (padrão) ou issue-MM
+# Cria a branch do card e faz checkout dela.
+# github-projects: branch issue-NN ligada à issue (seção "Development").
+# plane: branch limp-NN (identificador do card em minúsculas), publicada no remoto.
+# Uso: new-issue-branch.sh CARD [base]     CARD: NN ou LIMP-NN; base: alpha (padrão) ou outra branch de card
 set -euo pipefail
+dir="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=scripts/comboio.sh
+source "$dir/comboio.sh"
 die() { echo "Erro: $*" >&2; exit 1; }
 n="${1:-}" base="${2:-alpha}"
-[[ "$n" =~ ^[1-9][0-9]*$ ]] || die "uso: $0 NN [alpha|issue-MM]"
-[[ "$base" == alpha || "$base" =~ ^issue-[1-9][0-9]*$ ]] || die "a base deve ser alpha ou issue-MM."
-branch="issue-$n"
+[ -n "$n" ] || die "uso: $0 CARD [alpha|branch-de-card]"
+kanban=$(comboio_kanban) || exit 1
+branch=$(branch_do_card "$n")
+[ -n "$(card_da_branch "$branch")" ] || die "card inválido: $n."
+[[ "$base" == alpha || -n "$(card_da_branch "$base")" ]] || die "a base deve ser alpha ou a branch de outro card."
 [ "$base" != "$branch" ] || die "a base não pode ser a própria branch."
 [ -z "$(git status --porcelain)" ] || die "há alterações pendentes."
 git fetch --quiet --prune origin
@@ -17,6 +24,17 @@ if git show-ref --verify --quiet "refs/heads/$branch" \
   die "a branch $branch já existe."
 fi
 oid=$(git rev-parse --verify --quiet "refs/remotes/origin/$base") || die "base $base não existe no remoto."
+if [ "$kanban" = plane ]; then
+  coluna=$("$dir/kanban-mover.sh" --status "$n")
+  case "$coluna" in
+    "fora do quadro") die "card $n não existe no Plane." ;;
+    Finalizado | Descartado) die "o card $n está em $coluna." ;;
+  esac
+  git switch --quiet --create "$branch" "$oid"
+  git push --quiet -u origin "$branch"
+  echo "Branch $branch criada a partir de $base para o card ${n^^}."
+  exit 0
+fi
 issue=$(gh issue view "$n" --json id,state) || die "issue #$n não encontrada."
 [ "$(jq -r .state <<<"$issue")" = OPEN ] || die "a issue #$n está fechada."
 repo_id=$(gh repo view --json id -q .id)
