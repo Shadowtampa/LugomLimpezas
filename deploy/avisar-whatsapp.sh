@@ -17,6 +17,9 @@ if [ "$dry" = 1 ]; then printf 'DRY-RUN, nada enviado:\n%s\n' "$message"; exit 0
   || give_up "faltam WAHA_URL, WAHA_API_KEY ou WAHA_TO."
 session="${WAHA_SESSION:-default}"
 phone="${WAHA_TO%@*}"; phone="${phone//[^0-9]/}"
+# Sem DDI (DDD + 8/9 dígitos): prepende o 55, senão o chatId não entrega.
+if [[ "$phone" =~ ^[0-9]{10,11}$ ]]; then phone="55${phone}"; fi
+echo "Número configurado: ${#phone} dígitos (com DDI)."
 # BR com nono dígito (55 + DDD + 9 + 8 dígitos): a forma que entrega costuma ser sem o 9.
 sem_nove=""
 if [[ "$phone" =~ ^55[0-9]{2}9[0-9]{8}$ ]]; then sem_nove="${phone:0:4}${phone:5}"; fi
