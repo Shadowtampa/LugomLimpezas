@@ -1,0 +1,26 @@
+name: Aviso WhatsApp (teste)
+# Envio manual de teste do aviso de deploy, sem deployar nada.
+on:
+  workflow_dispatch:
+    inputs:
+      texto:
+        description: Texto do aviso de teste
+        required: false
+        default: "🔔 Teste do aviso de deploy (WAHA) — se chegou, a entrega está ok."
+permissions:
+  contents: read
+jobs:
+  aviso-teste:
+    name: Enviar aviso de teste
+    runs-on: [self-hosted, homelab]
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enviar
+        env:
+          WAHA_URL: ${{ vars.WAHA_URL }}
+          WAHA_SESSION: ${{ vars.WAHA_SESSION }}
+          WAHA_API_KEY: ${{ secrets.WAHA_API_KEY }}
+          WAHA_TO: ${{ secrets.WAHA_TO }}
+          TEXTO: ${{ inputs.texto }}
+        run: deploy/avisar-whatsapp.sh "$TEXTO"
